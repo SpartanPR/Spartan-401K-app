@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spartan 401(k)</title>
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="401(k)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* Layout: Spartan ledger · navy + gold. Sticky tab bar, one question per panel. */
+:root{
+  --bg:#0b1220; --panel:#121b2e; --panel2:#18233a; --ink:#e8edf5; --muted:#8c98ad; --line:#24314b;
+  --gold:#d4a63a; --gold-soft:rgba(212,166,58,.14); --gain:#3fbf7f; --loss:#e5675b; --flow:#7b8cff; --teal:#3fb6b0;
+  --f-disp:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-ui:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-num:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-ui)}
+.wrap{max-width:1000px;margin:0 auto;padding-block:14px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px}
+h1{margin:0;font:700 28px/1.05 var(--f-disp);letter-spacing:.02em;text-transform:uppercase}
+h1 small{display:block;font:500 11px var(--f-num);letter-spacing:.14em;color:var(--gold);margin-bottom:4px}
+h2{margin:0 0 4px;font:600 18px var(--f-disp);letter-spacing:.04em;text-transform:uppercase}
+.hint{margin:0 0 12px;color:var(--muted);font-size:13px;max-width:64ch}
+.status{font-size:13px;color:var(--muted)}
+.up{color:var(--gain)}.dn{color:var(--loss)}
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:4px;overflow-x:auto;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;font:600 14px var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;cursor:pointer}
+.tab.on{color:var(--gold);border-bottom-color:var(--gold)}
+.tab:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.savebar.dirty{border-color:var(--loss);box-shadow:inset 4px 0 0 var(--loss)}
+.savebar>div{display:grid;gap:2px;min-width:0}
+.btn{font:600 14px var(--f-ui);border:0;border-radius:8px;padding:9px 14px;background:var(--gold);color:#1a1405;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+@media(min-width:760px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stat{background:var(--panel);padding:13px 14px}
+.stat .l{font:600 11px var(--f-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:500 21px var(--f-num);margin-top:4px;font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.cv{position:relative;height:260px}.cv.tall{height:320px}.cv.short{height:220px}.cv.xtall{height:440px}
+.grid2{display:grid;gap:14px}@media(min-width:840px){.grid2{grid-template-columns:1fr 1fr}}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font:600 10.5px var(--f-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+th:first-child,td:first-child{text-align:left}
+td .sub{display:block;font-size:11px;color:var(--muted);max-width:170px;overflow:hidden;text-overflow:ellipsis}
+td.n{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+tr.tot td{border-top:1px solid var(--gold);font-weight:600}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--gold-soft);color:var(--gold)}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:760px){.form{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.form input{font:14px var(--f-num);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:100%}
+input[type=date]{font:13px var(--f-num);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px;padding:4px 6px;border-radius:6px}
+.x.arm{background:var(--loss);color:#fff}
+.drop{border:1.5px dashed var(--gold);background:var(--gold-soft);border-radius:10px;padding:16px;display:grid;gap:8px;justify-items:start}
+.paste{width:100%}.paste summary{cursor:pointer;font-size:13px;color:var(--gold);font-weight:600}
+#pasteBox{width:100%;font:12px var(--f-num);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px}
+.prow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+[data-panel]{display:grid;gap:14px}
+[hidden]{display:none!important}
+.brand{display:flex;align-items:center;gap:12px}.brand img{width:44px;height:44px;border-radius:11px;flex:0 0 auto}
+.savebar>.bar-btns{display:flex;gap:8px;flex-wrap:wrap}
+.welcome{display:grid;gap:10px;justify-items:start}
+.callout{border-left:3px solid var(--gold);padding:8px 12px;background:var(--gold-soft);border-radius:0 8px 8px 0;font-size:13.5px}
+.sel{font:14px var(--f-num);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:100%}
+.fcards{display:grid;gap:12px}@media(min-width:840px){.fcards{grid-template-columns:1fr 1fr}}
+.fcard{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;min-width:0}
+.fcard h3{margin:0;font:600 16px var(--f-disp);letter-spacing:.04em;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fcard h3 span{font:500 13px var(--f-num);color:var(--gold);text-transform:none;letter-spacing:0}
+.fcard .meta{font-size:11.5px;color:var(--muted)}
+.boxes{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+.box{border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.4}
+.box b{display:block;font:600 11px var(--f-ui);letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+.box ul{margin:0;padding-left:16px}
+.box.ayuda{background:rgba(63,191,127,.12);border:1px solid rgba(63,191,127,.45)}.box.ayuda b{color:var(--gain)}
+.box.afecta{background:rgba(229,103,91,.12);border:1px solid rgba(229,103,91,.45)}.box.afecta b{color:var(--loss)}
+@media(max-width:420px){.boxes{grid-template-columns:1fr}}
+.gold-dot{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--gold);margin-right:4px;vertical-align:middle}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><img src="icon-192.png" alt=""><h1><small>BPAS · InvestmentDetail</small>Spartan 401<span style="text-transform:none">(k)</span></h1></div>
+    <span class="status" id="store"></span>
+  </header>
+
+  <section class="savebar" id="savebar">
+    <div><b id="saveTitle">Todo guardado</b><span class="status" id="saveSub"></span></div>
+    <div class="bar-btns">
+      <button class="btn ghost" id="installBtn" type="button" hidden>Instalar app</button>
+      <label class="btn ghost" for="restoreFile">Restaurar</label>
+      <button class="btn" id="saveBtn" type="button">Respaldo</button>
+    </div>
+    <input id="restoreFile" class="vh" type="file" accept=".json,.html,application/json,text/html">
+  </section>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="tab on" data-tab="resumen" role="tab">Resumen</button>
+    <button class="tab" data-tab="aportes" role="tab">Aportes vs fondos</button>
+    <button class="tab" data-tab="fondos" role="tab">Fondos</button>
+    <button class="tab" data-tab="adentro" role="tab">Qué hay adentro</button>
+    <button class="tab" data-tab="proyeccion" role="tab">Proyección</button>
+    <button class="tab" data-tab="ruta" role="tab">¿Voy en ruta?</button>
+    <button class="tab" data-tab="meta" role="tab">Meta</button>
+    <button class="tab" data-tab="rebal" role="tab">Rebalanceo</button>
+    <button class="tab" data-tab="bench" role="tab">Vs S&amp;P</button>
+    <button class="tab" data-tab="sim" role="tab">Simulador</button>
+    <button class="tab" data-tab="descargas" role="tab">Descargas</button>
+  </nav>
+
+  <!-- RESUMEN -->
+  <div data-panel="resumen">
+    <section class="strip" id="strip"></section>
+    <section class="panel">
+      <h2>Valor de la cuenta</h2>
+      <p class="hint">Cada punto es una descarga. La línea punteada es lo que tendrías solo con lo que entró; la distancia es lo que hizo el mercado.</p>
+      <div class="cv"><canvas id="cValue"></canvas></div>
+    </section>
+    <div class="grid2">
+      <section class="panel">
+        <h2>Qué movió cada período</h2>
+        <p class="hint">Mercado = cambio de precio de lo que ya tenías + dividendos y distribuciones reinvertidos. Entradas = tus aportes y el match.</p>
+        <div class="cv short"><canvas id="cPeriods"></canvas></div>
+      </section>
+      <section class="panel">
+        <h2>Cómo está repartido</h2>
+        <p class="hint">Por categoría, según la última descarga.</p>
+        <div class="cv short"><canvas id="cAlloc"></canvas></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- APORTES VS FONDOS -->
+  <div data-panel="aportes" hidden>
+    <section class="panel">
+      <h2>Lo que entró vs lo que ganó cada fondo</h2>
+      <p class="hint">Entró = acciones nuevas compradas con tus aportes (a precio de ese día). Mercado = ganancia o pérdida por precio + distribuciones reinvertidas (en diciembre los fondos reparten ganancias: el precio baja pero recibes más acciones). Los cambios de fondo (reasignaciones) se cuentan aparte: lo que salió de los fondos vendidos entró a los nuevos, por eso esa columna suma casi cero.</p>
+      <div class="cv xtall"><canvas id="cFundFlow"></canvas></div>
+      <div class="tw" style="margin-top:12px"><table id="tFlow"></table></div>
+    </section>
+    <section class="panel">
+      <h2>A dónde va cada aporte vs dónde está tu dinero</h2>
+      <p class="hint">Elección = % de cada aporte nuevo que va al fondo. Peso = % del balance. Una diferencia grande cambia tu mezcla con el tiempo.</p>
+      <div class="cv xtall"><canvas id="cElect"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Entradas por descarga</h2>
+      <div class="cv short"><canvas id="cInflow"></canvas></div>
+      <p class="note" id="inflowNote"></p>
+    </section>
+  </div>
+
+  <!-- FONDOS -->
+  <div data-panel="fondos" hidden>
+    <section class="panel">
+      <h2>Rendimiento por fondo</h2>
+      <p class="hint">Rendimiento total (precio + dividendos y distribuciones reinvertidos) desde la primera descarga donde aparece cada fondo.</p>
+      <div class="cv tall"><canvas id="cFunds"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Cada fondo en el tiempo</h2>
+      <p class="hint">Base 100 en la primera descarga del fondo, con distribuciones reinvertidas (no se ven como caídas falsas).</p>
+      <div class="cv tall"><canvas id="cPrices"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Fondos · última descarga</h2>
+      <div class="tw"><table id="tFunds"></table></div>
+      <p class="note">Ganancia = efecto de precio + distribuciones reinvertidas, sumando todos los períodos. Tus aportes no cuentan como ganancia.</p>
+      <p class="note" id="distNote"></p>
+    </section>
+  </div>
+
+  <!-- QUE HAY ADENTRO -->
+  <div data-panel="adentro" hidden>
+    <section class="panel">
+      <h2>Qué hay adentro de tus fondos</h2>
+      <p class="hint">Las 10 empresas más grandes de cada fondo × tu dinero en ese fondo. Así ves en qué empresas estás de verdad. <span class="gold-dot"></span>Dorado = la tienes por 2 fondos o más (doble apuesta).</p>
+    </section>
+    <section class="strip" id="inStrip"></section>
+    <section class="panel">
+      <h2>Tus empresas más grandes (todas juntas)</h2>
+      <p class="hint">Dólares tuyos en cada empresa, sumando todos tus fondos. Solo cuenta el top 10 de cada fondo, así que el número real es un poco mayor.</p>
+      <div class="cv xtall"><canvas id="cIn"></canvas></div>
+      <div class="tw" style="margin-top:12px"><table id="tIn"></table></div>
+    </section>
+    <section class="panel">
+      <h2>Fondo por fondo</h2>
+      <p class="hint">Verde = lo que le ayuda a ese fondo. Rojo = lo que le afecta. Las listas cambian cada trimestre: mira la fecha de cada una.</p>
+      <div class="fcards" id="inCards"></div>
+      <p class="note" id="inNote"></p>
+    </section>
+  </div>
+
+  <!-- PROYECCION -->
+  <div data-panel="proyeccion" hidden>
+    <section class="panel">
+      <h2>Tus aportes</h2>
+      <p class="hint">Valores de tu pantalla de BPAS. Cámbialos y la proyección se recalcula; se guardan solos en la app.</p>
+      <div class="form" id="form">
+        <label>Sueldo bruto por semana ($)<input id="p_wage" type="number" step="1" inputmode="decimal"></label>
+        <label>Aporte antes de impuestos (%)<input id="p_pre" type="number" step="0.5"></label>
+        <label>Aporte después de impuestos (%)<input id="p_post" type="number" step="0.5"></label>
+        <label>Match de la compañía (% del sueldo)<input id="p_match" type="number" step="0.1"></label>
+        <label>Aumento automático por año (%)<input id="p_auto" type="number" step="0.5"></label>
+        <label>Meta antes de impuestos (%)<input id="p_preT" type="number" step="0.5"></label>
+        <label>Meta después de impuestos (%)<input id="p_postT" type="number" step="0.5"></label>
+        <label>Aumento de sueldo anual (%)<input id="p_raise" type="number" step="0.5"></label>
+        <label>Años a proyectar<input id="p_years" type="number" step="1" min="1" max="40"></label>
+        <label>Retorno pesimista (%)<input id="p_rLo" type="number" step="0.5"></label>
+        <label>Retorno base (%)<input id="p_rMid" type="number" step="0.5"></label>
+        <label>Retorno optimista (%)<input id="p_rHi" type="number" step="0.5"></label>
+      </div>
+    </section>
+    <section class="strip" id="projStrip"></section>
+    <section class="panel">
+      <h2>Cuánto puede generar</h2>
+      <p class="hint">Desde el valor de tu última descarga. Los retornos son supuestos anuales después de costos, no promesas.</p>
+      <div class="form" style="margin-bottom:10px"><label style="grid-column:1/-1">Mostrar en<select class="sel inflSel" aria-label="Mostrar en"><option value="0">Dólares del futuro</option><option value="2.5">Dólares de hoy (inflación 2.5%)</option><option value="3">Dólares de hoy (inflación 3%)</option></select></label></div>
+      <p class="note" id="projUnits" style="margin-top:0"></p>
+      <div class="cv tall"><canvas id="cProj"></canvas></div>
+      <div class="callout" id="trendNote" style="margin-top:12px"></div>
+    </section>
+    <section class="panel">
+      <h2>Año por año</h2>
+      <div class="tw"><table id="tProj"></table></div>
+    </section>
+  </div>
+
+  <!-- VOY EN RUTA -->
+  <div data-panel="ruta" hidden>
+    <section class="panel">
+      <h2>¿Voy en ruta?</h2>
+      <p class="hint">Tu balance real en cada descarga contra lo que decía el plan: el valor de la fecha de inicio creciendo al retorno de la pestaña Proyección, más tus aportes de hoy (sueldo × (tu % + match)) repartidos por igual.</p>
+      <div class="form"><label style="grid-column:1/-1">Empezar a comparar desde<select id="rutaSel" class="sel"></select></label></div>
+    </section>
+    <section class="strip" id="rutaStrip"></section>
+    <section class="panel">
+      <h2>Real vs plan</h2>
+      <div class="cv tall"><canvas id="cRuta"></canvas></div>
+      <div class="callout" id="rutaNote" style="margin-top:12px"></div>
+    </section>
+    <section class="panel">
+      <h2>Descarga por descarga</h2>
+      <div class="tw"><table id="tRuta"></table></div>
+      <p class="note">En plazos de meses, el mercado manda: estar abajo del plan unos meses es normal. Lo que tú controlas es la columna de aportes.</p>
+    </section>
+  </div>
+
+  <!-- META -->
+  <div data-panel="meta" hidden>
+    <section class="panel">
+      <h2>Tu meta de retiro</h2>
+      <p class="hint">Usa los aportes y retornos de la pestaña Proyección. Pon tu edad y tu meta; se guardan solos.</p>
+      <div class="form">
+        <label>Edad actual<input id="p_age" type="number" step="1" min="18" max="80"></label>
+        <label>Edad de retiro<input id="p_retAge" type="number" step="1" min="40" max="85"></label>
+        <label>Meta ($)<input id="p_goal" type="number" step="10000" inputmode="decimal"></label>
+      </div>
+    </section>
+    <section class="strip" id="metaStrip"></section>
+    <section class="panel">
+      <h2>Camino a la meta</h2>
+      <p class="hint">La línea punteada turquesa es tu meta. El eje de abajo es tu edad. Escoge si ves dólares del futuro o de hoy; la meta se lee en esos mismos dólares.</p>
+      <div class="form" style="margin-bottom:10px"><label style="grid-column:1/-1">Mostrar en<select class="sel inflSel" aria-label="Mostrar en"><option value="0">Dólares del futuro</option><option value="2.5">Dólares de hoy (inflación 2.5%)</option><option value="3">Dólares de hoy (inflación 3%)</option></select></label></div>
+      <div class="cv tall"><canvas id="cMeta"></canvas></div>
+      <div class="callout" id="metaNote" style="margin-top:12px"></div>
+    </section>
+  </div>
+
+  <!-- REBALANCEO -->
+  <div data-panel="rebal" hidden>
+    <section class="panel">
+      <h2>¿Se salió tu mezcla?</h2>
+      <p class="hint">Compara el peso de cada fondo en tu balance con tu elección de aportes. Si la diferencia pasa el límite, sale la alerta.</p>
+      <div class="form"><label>Límite de alerta (puntos %)<input id="p_band" type="number" step="1" min="1" max="30"></label></div>
+    </section>
+    <section class="strip" id="rebStrip"></section>
+    <section class="panel">
+      <h2>Diferencia por fondo</h2>
+      <p class="hint">Rojo = tienes de más. Azul = tienes de menos. Gris = dentro del límite.</p>
+      <div class="cv xtall"><canvas id="cReb"></canvas></div>
+      <div class="tw" style="margin-top:12px"><table id="tReb"></table></div>
+      <p class="note">Cambiar la elección solo mueve los aportes nuevos. Para mover el dinero que ya está, usa rebalance o transfer en BPAS. Esto es una guía, no consejo financiero.</p>
+    </section>
+  </div>
+
+  <!-- VS S&P 500 -->
+  <div data-panel="bench" hidden>
+    <section class="panel">
+      <h2>Tú vs el S&amp;P 500</h2>
+      <p class="hint">Tu rendimiento (sin contar aportes) contra un fondo de referencia, con los precios de tus mismas descargas y las distribuciones reinvertidas en los dos lados. Base 100 en la primera fecha con precio del fondo.</p>
+      <div class="form"><label>Comparar con<select id="benchSel" style="font:14px var(--f-num);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:100%"></select></label></div>
+    </section>
+    <section class="strip" id="benchStrip"></section>
+    <section class="panel">
+      <h2>Crecimiento comparado</h2>
+      <div class="cv tall"><canvas id="cBench"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Período por período</h2>
+      <div class="tw"><table id="tBench"></table></div>
+      <p class="note">Los dos son rendimiento total sin aportes (precio + distribuciones reinvertidas), así la comparación es justa. Ojo: si escoges un fondo que casi no tienes (unos pocos dólares), igual sirve como referencia porque se usa su precio. Si el fondo no sale en una descarga, ese período se salta.</p>
+    </section>
+  </div>
+
+  <!-- SIMULADOR -->
+  <div data-panel="sim" hidden>
+    <section class="panel">
+      <h2>¿Y si aporto más?</h2>
+      <p class="hint">Cuánto cambia tu balance final si subes tu aporte de 1% a 5% desde hoy. Usa el retorno base y los años de la pestaña Proyección.</p>
+      <div class="cv tall"><canvas id="cSim"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Comparación</h2>
+      <div class="tw"><table id="tSim"></table></div>
+      <p class="note">El costo por semana es antes de impuestos; si es aporte antes de impuestos, tu cheque baja menos que eso. Revisa el límite anual de tu plan.</p>
+    </section>
+  </div>
+
+  <!-- DESCARGAS -->
+  <div data-panel="descargas" hidden>
+    <section class="drop" id="drop">
+      <h2>Sube tus CSV de BPAS</h2>
+      <p class="hint">Escoge uno o varios. La app los ordena por fecha, ignora repetidos y lo guarda solo.</p>
+      <label class="btn" for="file">Escoger CSV</label>
+      <input id="file" class="vh" type="file" multiple>
+      <span class="status" id="msg"></span>
+      <details class="paste">
+        <summary>¿El botón no abre? Pega el CSV aquí</summary>
+        <textarea id="pasteBox" rows="5" placeholder='"Investment","Investment Category","Ticker",…'></textarea>
+        <div class="prow"><input type="date" id="pasteDate" aria-label="Fecha"><button class="btn" id="pasteBtn" type="button">Agregar</button></div>
+      </details>
+    </section>
+    <section class="panel">
+      <h2>Todas tus descargas</h2>
+      <div class="tw"><table id="tSnaps"></table></div>
+      <p class="note">Toca la fecha para corregirla. Los precios del CSV de BPAS son del cierre del día laborable anterior a la descarga.</p>
+    </section>
+  </div>
+</div>
+
+
+<script>
+const $=id=>document.getElementById(id);
+const f$=v=>v==null?'—':'$'+Math.round(v).toLocaleString('en-US');
+const f$2=v=>v==null?'—':'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const s$=v=>v==null?'—':(v>=0?'+':'−')+'$'+Math.abs(Math.round(v)).toLocaleString('en-US');
+const pct=v=>v==null||!isFinite(v)?'—':(v>=0?'+':'')+v.toFixed(2)+'%';
+const cls=v=>v==null?'':v>=0?'up':'dn';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const C={gold:'#d4a63a',gain:'#3fbf7f',loss:'#e5675b',flow:'#7b8cff',teal:'#3fb6b0',muted:'#8c98ad',line:'#24314b',ink:'#e8edf5'};
+const SHORT={VINIX:'S&P 500',VIMAX:'Mid-Cap índice',VTIAX:'Internacional total',TRTIX:'Intl. valor',PMJIX:'Small-cap valor',DOXIX:'Bonos Dodge&Cox',VEIRX:'Dividendos',VSMAX:'Small-cap índice',VBTLX:'Bonos índice',JLGMX:'Large-cap crecimiento',RPTTX:'Mid-cap crecimiento',RFITX:'Target 2050',TRJLX:'Target 2050 TRP',BPRCAX:'Preservación capital',RLBGX:'Balanceado',VEVRX:'Mid-cap valor',RERGX:'EuroPacific'};
+const lbl=t=>SHORT[t]?`${t} · ${SHORT[t]}`:t;
+const PAL=['#d4a63a','#3fb6b0','#7b8cff','#3fbf7f','#e5675b','#c58be0','#5aa0d8','#e8935a','#9fb85a','#d46aa8','#8c98ad','#e0c36a'];
+const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+
+/* ---------- storage: lives in this phone (localStorage) + backup file ---------- */
+const DEF={wage:719,pre:10,post:1,match:3.4,auto:1,preT:11,postT:1,raise:2,years:25,rLo:4,rMid:6.5,rHi:9,age:40,retAge:65,goal:500000,band:5,bench:'VINIX',infl:0,rutaStart:''};
+const KEY='spartan401k.app';
+let snaps=[],dirty=false,S={...DEF},lastBackup=null,changedAt=null;
+const charts={};
+try{const st=JSON.parse(localStorage.getItem(KEY)||'null');if(st){snaps=st.snaps||[];Object.assign(S,st.S||{});lastBackup=st.lastBackup||null;changedAt=st.changedAt||null}}catch(e){}
+const lsSave=()=>{try{localStorage.setItem(KEY,JSON.stringify({snaps,S,lastBackup,changedAt}));return true}catch(e){return false}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+function markDirty(v){
+  const need=snaps.length&&(!lastBackup||(changedAt&&changedAt>lastBackup));dirty=!!need;
+  $('savebar').classList.toggle('dirty',dirty);
+  $('saveTitle').textContent=snaps.length?(dirty?'Guardado en el teléfono · falta respaldo':'Todo guardado y respaldado'):'Bienvenido';
+  $('saveSub').textContent=snaps.length?(lastBackup?`Último respaldo: ${lastBackup.slice(0,10)}. `:'')+(dirty?'Toca Respaldo para bajar una copia por si borras el app.':'Se guarda solo cada vez que subes un CSV.'):'Toca Restaurar y escoge tu respaldo o tu último Spartan-401k.html.';
+  $('store').textContent=`${snaps.length} descargas`}
+function changed(){changedAt=new Date().toISOString();lsSave();markDirty();renderAll()}
+$('saveBtn').addEventListener('click',()=>{
+  if(!snaps.length){$('saveSub').textContent='Todavía no hay datos para respaldar.';return}
+  const name='Spartan-401k-respaldo-'+iso(new Date())+'.json';
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'spartan401k',v:3,saved:new Date().toISOString(),snaps,S},null,1)],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);lastBackup=new Date().toISOString();lsSave();markDirty();$('saveSub').textContent=`Bajé ${name}. Guárdalo en Drive o en tu teléfono.`}catch(e){$('saveSub').textContent='No pude bajar el respaldo; intenta otra vez'}
+});
+$('restoreFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  let data=null;try{const t=await f.text();
+    if(/^\s*[\[{]/.test(t)){data=JSON.parse(t)}
+    else{const doc=new DOMParser().parseFromString(t,'text/html');const sv=doc.getElementById('saved'),se=doc.getElementById('settings');
+      data={snaps:JSON.parse(sv?sv.textContent:'[]'),S:se?JSON.parse(se.textContent||'{}'):{}}}
+    if(Array.isArray(data))data={snaps:data};
+  }catch(err){data=null}
+  if(!data||!Array.isArray(data.snaps)){$('saveSub').textContent='Ese archivo no es un respaldo del 401(k).';return}
+  // limpia cada descarga del respaldo: números como números, fecha AAAA-MM-DD (un archivo dañado no rompe la app)
+  const num=v=>{const n=+v;return isFinite(n)?n:0};
+  const clean=x=>{if(!x||!Array.isArray(x.holdings)||!/^\d{4}-\d\d-\d\d$/.test(String(x.date)))return null;
+    const holdings=x.holdings.filter(h=>h&&h.t).map(h=>({t:String(h.t).toUpperCase().slice(0,12),name:String(h.name||''),cat:String(h.cat||''),value:num(h.value),shares:num(h.shares),price:h.price==null||!isFinite(+h.price)?null:+h.price,elect:num(h.elect)}));
+    return holdings.length?{id:String(x.id||('s'+Math.random().toString(36).slice(2))),date:String(x.date),file:String(x.file||''),total:num(x.total)||+holdings.reduce((a,h)=>a+h.value,0).toFixed(2),holdings,added:num(x.added)}:null};
+  let add=0;data.snaps.forEach(x0=>{const x=clean(x0);if(x&&!snaps.some(s=>s.id===x.id)){snaps.push(x);add++}});
+  if(data.S&&typeof data.S==='object'&&Object.keys(data.S).length){Object.assign(S,data.S);PF.forEach(k=>{const el=$('p_'+k);if(el)el.value=S[k]});syncInfl()}
+  changed();$('saveSub').textContent=`Restauré ${add} descarga${add==1?'':'s'} nueva${add==1?'':'s'} (${snaps.length} en total).`});
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('installBtn').hidden=false});
+$('installBtn').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('installBtn').hidden=true});
+window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- CSV ---------- */
+function parseCSV(t){const R=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){r.push(f);f=''}
+  else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;r.push(f);R.push(r);r=[];f=''}else f+=c}
+  if(f||r.length){r.push(f);R.push(r)}return R.filter(x=>x.some(y=>y.trim()))}
+const money=s=>{const v=parseFloat(String(s||'').replace(/[$,%\s]/g,''));return isFinite(v)?v:null};
+function dateFromName(n){let m=n.match(/(20\d\d)[-_.](\d\d)[-_.](\d\d)/);if(m)return`${m[1]}-${m[2]}-${m[3]}`;m=n.match(/(\d\d)[-_.](\d\d)[-_.](20\d\d)/);if(m)return`${m[3]}-${m[1]}-${m[2]}`;return null}
+function toSnap(text,file){const r=parseCSV(text.replace(/^﻿/,''));if(r.length<2)return null;
+  const h=r[0].map(x=>x.trim().toLowerCase()),ix=k=>h.findIndex(x=>x.includes(k));
+  const iT=ix('ticker'),iV=ix('market value'),iS=ix('shares'),iP=ix('price'),iN=ix('investment'),iC=ix('category'),iE=ix('election');
+  if(iT<0||iV<0)return null;
+  const holdings=r.slice(1).map(c=>({t:(c[iT]||'').trim().toUpperCase(),name:(c[iN]||'').trim(),cat:iC>=0?(c[iC]||'').trim():'',value:money(c[iV])||0,shares:money(c[iS])||0,price:money(c[iP]),elect:iE>=0?money(c[iE])||0:0})).filter(x=>x.t);
+  if(!holdings.length)return null;
+  const date=dateFromName(file.name)||iso(new Date(file.lastModified||Date.now()));
+  const key=holdings.map(x=>x.t+':'+x.shares.toFixed(3)+':'+(x.price||0)).sort().join('|');let hs=0;for(const ch of key)hs=(hs*31+ch.charCodeAt(0))|0;
+  return{id:'s'+(hs>>>0).toString(36),date,file:file.name,total:+holdings.reduce((a,x)=>a+x.value,0).toFixed(2),holdings,added:Date.now()}}
+async function handle(files){let ok=0,dup=0,bad=0;$('msg').textContent=files.length?`Leyendo ${files.length}…`:'No escogiste archivos';
+  for(const f of files){let s=null;try{s=toSnap(await f.text(),f)}catch(e){}if(!s){bad++;continue}if(snaps.some(x=>x.id===s.id)){dup++;continue}snaps.push(s);ok++}
+  $('msg').textContent=[ok&&`${ok} agregado${ok>1?'s':''}`,dup&&`${dup} repetido${dup>1?'s':''}`,bad&&`${bad} no se pudo leer`].filter(Boolean).join(' · ');$('file').value='';if(ok)changed()}
+$('file').addEventListener('change',e=>handle([...e.target.files]));
+try{$('pasteDate').value=iso(new Date())}catch(e){}
+$('pasteBtn').addEventListener('click',async()=>{const t=$('pasteBox').value.trim();if(!t){$('msg').textContent='Pega el CSV primero';return}
+  await handle([{name:($('pasteDate').value||iso(new Date()))+'.csv',lastModified:Date.now(),text:async()=>t}]);if(/agregado|repetido/.test($('msg').textContent))$('pasteBox').value=''});
+
+/* ---------- analysis ---------- */
+function analyze(){
+  const Sn=snaps.slice().sort((a,b)=>a.date.localeCompare(b.date)||a.added-b.added);
+  const periods=[],fund={};let twr=1,flows=0;const base=[Sn[0].total];
+  // tri = índice de rendimiento total (precio + distribuciones reinvertidas), base 1 en la primera descarga del fondo
+  const touch=(t,h,d)=>fund[t]||(fund[t]={t,name:h.name,cat:h.cat,first:h.price,firstDate:d,pnl:0,inflow:0,swap:0,dist:0,prices:{},tri:{},triNow:1});
+  Sn[0].holdings.forEach(h=>{const F=touch(h.t,h,Sn[0].date);F.prices[Sn[0].date]=h.price;F.tri[Sn[0].date]=1});
+  for(let i=1;i<Sn.length;i++){const A=Sn[i-1],B=Sn[i],pa={},pb={};A.holdings.forEach(h=>pa[h.t]=h);B.holdings.forEach(h=>pb[h.t]=h);
+    let mkt=0,dist=0;const perFund={},gF={};
+    const tick=new Set([...Object.keys(pa),...Object.keys(pb)]);
+    tick.forEach(t=>{const a=pa[t],b=pb[t];const F=touch(t,b||a,b?B.date:A.date);if(b)F.prices[B.date]=b.price;if(b&&!F.name)F.name=b.name;
+      const g=(a&&b&&a.price!=null&&b.price!=null)?a.shares*(b.price-a.price):0;gF[t]=g;
+      const bVal=b?b.value:0,aVal=a?a.value:0;perFund[t]=bVal-aVal-g});
+    const flow0=B.total-A.total-Object.values(gF).reduce((s,v)=>s+v,0);
+    // reallocation detection: gross per-fund moves much larger than net flow
+    const gross=Object.values(perFund).reduce((s,v)=>s+Math.abs(v),0);const swap=gross>Math.max(500,4*Math.abs(flow0));
+    // Distribuciones reinvertidas (dividendos, ganancias de capital de fin de año): acciones nuevas que no
+    // explica tu elección de aportes. Aporte del período ≈ mediana de (entrada del fondo ÷ elección).
+    const elChanged=[...tick].some(t=>pa[t]&&pb[t]&&(+pa[t].elect||0)!==(+pb[t].elect||0));
+    if(!swap&&!elChanged){const both=[...tick].filter(t=>pa[t]&&pb[t]&&pa[t].price!=null&&pb[t].price!=null);
+      const el=t=>+pb[t].elect||0,ratios=both.filter(t=>el(t)>0).map(t=>perFund[t]/(el(t)/100)).sort((x,y)=>x-y);
+      if(ratios.length>=3){const m=ratios.length>>1,C=Math.max(0,ratios.length%2?ratios[m]:(ratios[m-1]+ratios[m])/2);
+        both.forEach(t=>{const exp=C*el(t)/100,ex=perFund[t]-exp,a0=pa[t].shares*pa[t].price;if(ex>Math.max(0.2*exp,Math.min(1.5,0.003*a0),0.01)){gF[t]+=ex;perFund[t]-=ex;fund[t].dist+=ex;dist+=ex}})}}
+    tick.forEach(t=>{const a=pa[t],b=pb[t],F=fund[t],g=gF[t];mkt+=g;F.pnl+=g;
+      if(a&&b&&a.price!=null&&b.price!=null&&a.shares*a.price>0)F.triNow*=1+g/(a.shares*a.price);
+      if(b)F.tri[B.date]=F.triNow;
+      if(swap)F.swap+=perFund[t];else F.inflow+=perFund[t]});
+    const flow=B.total-A.total-mkt;flows+=flow;
+    const r=A.total?mkt/A.total:0;twr*=1+r;
+    periods.push({from:A.date,to:B.date,days:Math.round((new Date(B.date)-new Date(A.date))/864e5),mkt,flow,dist,r:r*100,swap});
+    base.push(Sn[0].total+flows)}
+  const L=Sn[Sn.length-1];
+  const rows=L.holdings.map(h=>{const F=fund[h.t]||{};return{...h,weight:L.total?h.value/L.total*100:0,pnl:F.pnl||0,inflow:F.inflow||0,swap:F.swap||0,dist:F.dist||0,
+    chg:F.first&&h.price&&F.triNow?(F.triNow-1)*100:null,pchg:F.first&&h.price?(h.price/F.first-1)*100:null,since:F.firstDate}}).sort((a,b)=>b.value-a.value);
+  const days=(new Date(L.date)-new Date(Sn[0].date))/864e5;
+  return{Sn,periods,base,rows,fund,twr:(twr-1)*100,flows,mkt:periods.reduce((a,p)=>a+p.mkt,0),dist:periods.reduce((a,p)=>a+p.dist,0),last:L,days,
+    normalFlows:periods.filter(p=>!p.swap).reduce((a,p)=>a+p.flow,0),normalDays:periods.filter(p=>!p.swap).reduce((a,p)=>a+p.days,0)}}
+
+/* ---------- charts ---------- */
+if(window.Chart){Chart.defaults.color=C.muted;Chart.defaults.borderColor=C.line;Chart.defaults.font.family='Barlow, system-ui, sans-serif';Chart.defaults.font.size=11}
+function chart(id,cfg){charts[id]&&charts[id].destroy();if(window.Chart&&$(id))charts[id]=new Chart($(id),cfg)}
+const money$=v=>'$'+(Math.abs(v)>=1000?(v/1000).toFixed(Math.abs(v)>=1e5?0:1)+'k':Math.round(v));
+const baseOpts=(yfmt=money$)=>({maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{boxWidth:10,color:C.ink}}},
+  scales:{x:{grid:{display:false},ticks:{maxTicksLimit:7,maxRotation:0}},y:{grid:{color:C.line},ticks:{callback:yfmt}}}});
+
+const hOpts=(xfmt)=>({maintainAspectRatio:false,indexAxis:'y',interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{boxWidth:10,color:C.ink}}},
+  scales:{x:{grid:{color:C.line},ticks:{maxTicksLimit:5,maxRotation:0,callback:xfmt}},y:{grid:{display:false},ticks:{autoSkip:false,color:C.ink,font:{size:10.5}}}}});
+let A=null,tab='resumen';
+function renderAll(){if(!snaps.length){A=null;Object.keys(charts).forEach(k=>{charts[k].destroy();delete charts[k]});document.querySelectorAll('[data-panel] table,[data-panel] .strip').forEach(x=>x.innerHTML='');$('strip').innerHTML='<div class="stat" style="grid-column:1/-1"><div class="l">Sin datos todavía</div><div class="s">Toca <b>Restaurar</b> arriba y escoge tu respaldo (.json) o tu último Spartan-401k.html. O ve a Descargas y sube tus CSV de BPAS.</div></div>';return}
+  A=analyze();markDirty();renderTab(tab)}
+function renderTab(t){if(!A)return;const fn=({resumen:rResumen,aportes:rAportes,fondos:rFondos,adentro:rAdentro,proyeccion:rProj,ruta:rRuta,descargas:rDesc,meta:rMeta,rebal:rRebal,bench:rBench,sim:rSim})[t];if(fn)fn()}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;tab=b.dataset.tab;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==tab);
+  try{localStorage.setItem('spartan401k.tab',tab)}catch(e){}renderTab(tab)});
+
+function rResumen(){const L=A.last,p=A.periods[A.periods.length-1];
+  $('strip').innerHTML=[['Valor',f$2(L.total),'al '+L.date],['Último período',`<span class="${cls(p?.mkt)}">${s$(p?p.mkt:null)}</span>`,p?`mercado · ${pct(p.r)} en ${p.days} días`:'—'],
+    ['Ganó el mercado',`<span class="${cls(A.mkt)}">${s$(A.mkt)}</span>`,`${pct(A.twr)} desde ${A.Sn[0].date}`],['Entradas',s$(A.flows),`aportes + match · ${A.Sn.length} descargas`]]
+    .map(([l,v,s])=>`<div class="stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  chart('cValue',{type:'line',data:{labels:A.Sn.map(s=>s.date),datasets:[
+    {label:'Valor',data:A.Sn.map(s=>s.total),borderColor:C.gold,backgroundColor:'rgba(212,166,58,.12)',fill:true,borderWidth:2.4,pointRadius:4,pointBackgroundColor:C.gold,tension:.2},
+    {label:'Solo entradas',data:A.base,borderColor:C.flow,borderDash:[5,4],borderWidth:1.5,pointRadius:0}]},options:baseOpts()});
+  chart('cPeriods',{type:'bar',data:{labels:A.periods.map(p=>p.to.slice(5)),datasets:[
+    {label:'Mercado',data:A.periods.map(p=>+p.mkt.toFixed(2)),backgroundColor:A.periods.map(p=>p.mkt>=0?C.gain:C.loss)},
+    {label:'Entradas',data:A.periods.map(p=>+p.flow.toFixed(2)),backgroundColor:C.flow}]},options:baseOpts(v=>'$'+v)});
+  const cat={};A.rows.forEach(r=>{const k=r.cat||'Otro';cat[k]=(cat[k]||0)+r.value});const ck=Object.keys(cat).sort((a,b)=>cat[b]-cat[a]);
+  chart('cAlloc',{type:'doughnut',data:{labels:ck.map(k=>`${k} ${(cat[k]/L.total*100).toFixed(0)}%`),datasets:[{data:ck.map(k=>cat[k]),backgroundColor:PAL,borderColor:'#121b2e',borderWidth:2}]},
+    options:{maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:innerWidth<560?'bottom':'right',labels:{boxWidth:10,color:C.ink}},tooltip:{callbacks:{label:x=>`${x.label}: ${f$(x.raw)}`}}}}})}
+
+function rAportes(){const R=A.rows.filter(r=>r.value>50);
+  chart('cFundFlow',{type:'bar',data:{labels:R.map(r=>lbl(r.t)),datasets:[
+    {label:'Entró (aportes)',data:R.map(r=>+r.inflow.toFixed(2)),backgroundColor:C.flow,stack:'a'},
+    {label:'Mercado',data:R.map(r=>+r.pnl.toFixed(2)),backgroundColor:R.map(r=>r.pnl>=0?C.gain:C.loss),stack:'b'}]},
+    options:hOpts(v=>'$'+v)});
+  const held=new Set(A.last.holdings.map(h=>h.t)),sold=Object.values(A.fund).filter(F=>!held.has(F.t));
+  const soldRow=sold.length?{t:`Vendidos (${sold.length})`,name:sold.map(F=>F.t).join(', '),value:0,inflow:sold.reduce((a,F)=>a+F.inflow,0),pnl:sold.reduce((a,F)=>a+F.pnl,0),swap:sold.reduce((a,F)=>a+F.swap,0),elect:0}:null;
+  const all=soldRow?A.rows.concat([soldRow]):A.rows;
+  const tot=all.reduce((a,r)=>({inflow:a.inflow+r.inflow,pnl:a.pnl+r.pnl,swap:a.swap+r.swap,value:a.value+r.value}),{inflow:0,pnl:0,swap:0,value:0});
+  $('tFlow').innerHTML='<tr><th>Fondo</th><th>Valor hoy</th><th>Entró</th><th>Mercado</th><th>Reasignación</th><th>Elección</th></tr>'+
+    all.map(r=>`<tr><td>${esc(r.t)}<span class="sub">${esc(r.name)}</span></td><td class="n">${f$(r.value)}</td><td class="n">${s$(r.inflow)}</td><td class="n ${cls(r.pnl)}">${s$(r.pnl)}</td><td class="n">${Math.abs(r.swap)>1?s$(r.swap):'—'}</td><td class="n">${r.elect}%</td></tr>`).join('')+
+    `<tr class="tot"><td>Total</td><td class="n">${f$(tot.value)}</td><td class="n">${s$(tot.inflow)}</td><td class="n ${cls(tot.pnl)}">${s$(tot.pnl)}</td><td class="n">${s$(tot.swap)}</td><td class="n">${A.last.holdings.reduce((a,h)=>a+h.elect,0)}%</td></tr>`;
+  const E=A.rows.filter(r=>r.value>50||r.elect>0);
+  chart('cElect',{type:'bar',data:{labels:E.map(r=>lbl(r.t)),datasets:[{label:'Peso en el balance %',data:E.map(r=>+r.weight.toFixed(1)),backgroundColor:C.gold},{label:'Elección de aportes %',data:E.map(r=>r.elect),backgroundColor:C.teal}]},options:hOpts(v=>v+'%')});
+  const P=A.periods.filter(p=>!p.swap);
+  chart('cInflow',{type:'bar',data:{labels:P.map(p=>p.to.slice(5)),datasets:[{label:'Entradas',data:P.map(p=>+p.flow.toFixed(2)),backgroundColor:C.flow}]},options:baseOpts(v=>'$'+v)});
+  const perWk=A.normalDays?A.normalFlows/A.normalDays*7:null;
+  $('inflowNote').textContent=perWk?`Promedio: ${f$2(perWk)} por semana entre descargas (aportes + match; los dividendos reinvertidos van en Mercado). Los períodos de reasignación no se cuentan.`:''}
+
+function rFondos(){const fr=A.rows.filter(r=>r.chg!=null&&r.value>50).sort((a,b)=>b.chg-a.chg);
+  chart('cFunds',{type:'bar',data:{labels:fr.map(r=>lbl(r.t)),datasets:[{label:'Cambio de precio',data:fr.map(r=>+r.chg.toFixed(2)),backgroundColor:fr.map(r=>r.chg>=0?C.gain:C.loss)}]},
+    options:{...hOpts(v=>v+'%'),plugins:{legend:{display:false}}}});
+  const dates=A.Sn.map(s=>s.date),top=A.rows.filter(r=>r.value>50);
+  chart('cPrices',{type:'line',data:{labels:dates,datasets:top.map((r,i)=>{const F=A.fund[r.t];
+    return{label:lbl(r.t),data:dates.map(d=>F.tri[d]!=null?+(F.tri[d]*100).toFixed(2):null),borderColor:PAL[i%PAL.length],borderWidth:1.6,pointRadius:2,spanGaps:true}})},
+    options:baseOpts(v=>v)});
+  $('tFunds').innerHTML='<tr><th>Fondo</th><th>Valor</th><th>Peso</th><th>Elección</th><th>Ganancia</th><th>Rend. total</th><th>Solo precio</th><th>Desde</th></tr>'+
+    A.rows.map(r=>`<tr><td>${esc(r.t)}<span class="sub">${esc(r.name)}</span></td><td class="n">${f$(r.value)}</td><td class="n">${r.weight.toFixed(1)}%</td><td class="n">${r.elect}%${Math.abs(r.elect-r.weight)>8?' <span class="pill">≠</span>':''}</td><td class="n ${cls(r.pnl)}">${s$(r.pnl)}</td><td class="n ${cls(r.chg)}">${pct(r.chg)}</td><td class="n">${pct(r.pchg)}</td><td class="n">${esc(r.since||'')}</td></tr>`).join('');
+  $('distNote').textContent=A.dist>1?`Distribuciones reinvertidas detectadas: ${f$(A.dist)} (dividendos y ganancias de capital de fin de año). El precio baja ese día pero te dan más acciones; por eso "Rend. total" las suma y "Solo precio" no.`:''}
+
+/* ---------- projection ---------- */
+const PF=['wage','pre','post','match','auto','preT','postT','raise','years','rLo','rMid','rHi','age','retAge','goal','band'];
+PF.forEach(k=>{const el=$('p_'+k);el.value=S[k];el.addEventListener('change',()=>{const v=parseFloat(el.value);if(isFinite(v)){S[k]=v;changedAt=new Date().toISOString();lsSave();markDirty();renderTab(tab)}})});
+// dólares de hoy: divide el valor del año y entre (1+inflación)^y; con infl 0 no cambia nada
+const defl=(v,y)=>S.infl?v/Math.pow(1+S.infl/100,y):v;
+const syncInfl=()=>document.querySelectorAll('.inflSel').forEach(el=>{el.value=String(S.infl||0)});
+document.querySelectorAll('.inflSel').forEach(el=>el.addEventListener('change',()=>{const v=parseFloat(el.value);S.infl=isFinite(v)?v:0;syncInfl();changedAt=new Date().toISOString();lsSave();markDirty();renderTab(tab)}));
+syncInfl();
+function project(r){const out=[];let v=A.last.total,wage=S.wage*52,pre=S.pre,post=S.post,cum=0;
+  for(let y=1;y<=Math.round(S.years);y++){if(y>1){pre=Math.min(pre+S.auto,Math.max(S.preT,S.pre));post=Math.min(post+S.auto,Math.max(S.postT,S.post));wage*=1+S.raise/100}
+    const c=wage*(pre+post+S.match)/100;cum+=c;v=v*(1+r/100)+c*(1+r/200);out.push({y,v,c,cum,pre,post})}return out}
+function rProj(){const lo=project(S.rLo),mid=project(S.rMid),hi=project(S.rHi),n=mid.length;
+  const base=A.last.total,yr=new Date(A.last.date).getFullYear();
+  const dv=(v,y)=>defl(v,y),inf=S.infl?` · en dólares de hoy (${S.infl}% inflación)`:'';
+  $('projStrip').innerHTML=[['Aporte primer año',f$(mid[0].c),`${+(mid[0].pre+mid[0].post).toFixed(1)}% tuyo + ${S.match}% match`],
+    [`En ${n} años (base)`,f$(dv(mid[n-1].v,n)),`${S.rMid}% al año${inf}`],['Rango',`${f$(dv(lo[n-1].v,n))}–${f$(dv(hi[n-1].v,n))}`,`${S.rLo}% a ${S.rHi}%`],
+    ['Lo que pondrías',f$(base+mid[n-1].cum),`hoy + aportes, sin ajustar; el resto es crecimiento`]]
+    .map(([l,v,s])=>`<div class="stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  const labels=['Hoy',...mid.map(x=>String(yr+x.y))];
+  chart('cProj',{type:'line',data:{labels,datasets:[
+    {label:`Optimista ${S.rHi}%`,data:[base,...hi.map(x=>dv(x.v,x.y))],borderColor:C.gain,borderWidth:1.6,pointRadius:0,fill:false},
+    {label:`Base ${S.rMid}%`,data:[base,...mid.map(x=>dv(x.v,x.y))],borderColor:C.gold,borderWidth:2.6,pointRadius:0},
+    {label:`Pesimista ${S.rLo}%`,data:[base,...lo.map(x=>dv(x.v,x.y))],borderColor:C.loss,borderWidth:1.6,pointRadius:0},
+    {label:'Solo lo que pones',data:[base,...mid.map(x=>dv(base+x.cum,x.y))],borderColor:C.flow,borderDash:[5,4],borderWidth:1.4,pointRadius:0}]},options:baseOpts()});
+  const keep=new Set([1,2,3,5,10,15,20,25,30,35,40,n]);
+  $('tProj').innerHTML='<tr><th>Año</th><th>Tu aporte %</th><th>Entra ese año</th><th>Pesimista</th><th>Base</th><th>Optimista</th></tr>'+
+    mid.filter(x=>keep.has(x.y)).map(x=>`<tr><td>${yr+x.y} <span class="sub">año ${x.y}</span></td><td class="n">${+(x.pre+x.post).toFixed(1)}%</td><td class="n">${f$(dv(x.c,x.y))}</td><td class="n">${f$(dv(lo[x.y-1].v,x.y))}</td><td class="n"><b>${f$(dv(x.v,x.y))}</b></td><td class="n">${f$(dv(hi[x.y-1].v,x.y))}</td></tr>`).join('');
+  $('projUnits').textContent=S.infl?`Cantidades en dólares de hoy: el valor futuro dividido entre (1 + ${S.infl}%) por cada año. Así ves lo que podrás comprar con ese dinero.`:'Cantidades en dólares del futuro (sin ajustar por inflación). Cambia a "dólares de hoy" para ver el poder de compra.';
+  const ann=A.days>0?(Math.pow(1+A.twr/100,365/A.days)-1)*100:null;
+  $('trendNote').innerHTML=A.days<180?`<b>Tu tendencia real:</b> ${pct(A.twr)} en ${Math.round(A.days)} días. Con menos de 6 meses de datos, anualizarla engaña (daría ${pct(ann)} al año), por eso la proyección usa supuestos de largo plazo. Con más descargas, este número se vuelve útil.`
+    :`<b>Tu tendencia real:</b> ${pct(ann)} al año desde ${A.Sn[0].date}. Compárala con el escenario base de ${S.rMid}%.`}
+
+function rDesc(){const per={};A.periods.forEach(p=>per[p.to]=p);
+  $('tSnaps').innerHTML='<tr><th>Fecha</th><th>Total</th><th>Mercado</th><th>Entradas</th><th>Días</th><th></th></tr>'+
+    A.Sn.slice().reverse().map(s=>{const p=per[s.date];return`<tr><td><input type="date" value="${esc(s.date)}" data-id="${esc(s.id)}" aria-label="Fecha de ${esc(s.file)}"><span class="sub">${esc(s.file)}${p&&p.swap?' · reasignación':''}</span></td><td class="n">${f$2(s.total)}</td><td class="n ${cls(p?.mkt)}">${p?s$(p.mkt):'—'}</td><td class="n">${p?s$(p.flow):'—'}</td><td class="n">${p?p.days:''}</td><td><button class="x" data-del="${esc(s.id)}">Borrar</button></td></tr>`}).join('')}
+$('tSnaps').addEventListener('change',e=>{const s=snaps.find(x=>x.id===e.target.dataset.id);if(s&&e.target.value){s.date=e.target.value;changed();$('msg').textContent='Fecha actualizada'}});
+$('tSnaps').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='¿Seguro?';setTimeout(()=>{b.classList.remove('arm');b.textContent='Borrar'},3000);return}
+  snaps=snaps.filter(x=>x.id!==b.dataset.del);changed()});
+
+/* ---------- nuevas pestañas: meta, rebalanceo, vs S&P, simulador ---------- */
+function sim(r,yrs,extra){const out=[];let v=A.last.total,wage=S.wage*52,pre=S.pre,post=S.post,cum=0;
+  for(let y=1;y<=yrs;y++){if(y>1){pre=Math.min(pre+S.auto,Math.max(S.preT,S.pre));post=Math.min(post+S.auto,Math.max(S.postT,S.post));wage*=1+S.raise/100}
+    const c=wage*(pre+post+(extra||0)+S.match)/100;cum+=c;v=v*(1+r/100)+c*(1+r/200);out.push({y,v,c,cum})}return out}
+const tiles=a=>a.map(([l,v,s])=>`<div class="stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+const empty=(id,t,s)=>{$(id).innerHTML=`<div class="stat" style="grid-column:1/-1"><div class="l">${t}</div><div class="s">${s}</div></div>`};
+
+function rMeta(){const yrs=Math.max(1,Math.round(S.retAge-S.age)),yr=new Date(A.last.date).getFullYear();
+  const D=a=>a.map(x=>({...x,v:defl(x.v,x.y)}));
+  const lo=D(sim(S.rLo,yrs)),mid=D(sim(S.rMid,yrs)),hi=D(sim(S.rHi,yrs)),end=mid[yrs-1].v;
+  const reached=A.last.total>=S.goal,hit=D(sim(S.rMid,60)).find(x=>x.v>=S.goal);
+  const ok=x=>defl(sim(S.rMid,yrs,x)[yrs-1].v,yrs)>=S.goal;
+  let need=0;if(!ok(0)){if(!ok(50))need=null;else{let a=0,b=50;for(let i=0;i<40;i++){const m=(a+b)/2;ok(m)?b=m:a=m}need=b}}
+  $('metaStrip').innerHTML=tiles([['Meta',f$(S.goal),`a los ${S.retAge} años${S.infl?` · dólares de hoy (${S.infl}%)`:' · dólares del futuro'}`],
+    [`A los ${S.retAge} (base)`,`<span class="${cls(end-S.goal)}">${f$(end)}</span>`,`rango ${f$(lo[yrs-1].v)}–${f$(hi[yrs-1].v)}`],
+    ['Llegas a la meta',reached?'Ya llegaste':hit?`a los ${Math.round(S.age+hit.y)}`:'no en 60 años',hit&&!reached?`año ${yr+hit.y} · ${S.rMid}%`:''],
+    ['Aporte extra',need===0?'Ninguno':need==null?'+50% o más':'+'+need.toFixed(1)+'%',need?`≈ ${f$2(S.wage*need/100)} por semana hoy`:'vas en camino']]);
+  chart('cMeta',{type:'line',data:{labels:['Hoy',...mid.map(x=>String(Math.round(S.age+x.y)))],datasets:[
+    {label:`Optimista ${S.rHi}%`,data:[A.last.total,...hi.map(x=>x.v)],borderColor:C.gain,borderWidth:1.6,pointRadius:0},
+    {label:`Base ${S.rMid}%`,data:[A.last.total,...mid.map(x=>x.v)],borderColor:C.gold,borderWidth:2.6,pointRadius:0},
+    {label:`Pesimista ${S.rLo}%`,data:[A.last.total,...lo.map(x=>x.v)],borderColor:C.loss,borderWidth:1.6,pointRadius:0},
+    {label:'Meta',data:Array(yrs+1).fill(S.goal),borderColor:C.teal,borderDash:[6,4],borderWidth:1.6,pointRadius:0}]},options:baseOpts()});
+  const tot=S.pre+S.post;
+  $('metaNote').innerHTML=need?`<b>Para llegar a ${f$(S.goal)} a los ${S.retAge}</b> con ${S.rMid}% al año, sube tu aporte <b>${need.toFixed(1)} puntos</b> por encima de lo que ya tienes (de ${tot}% a ${(tot+need).toFixed(1)}% hoy, con el aumento automático encima). Revisa el límite anual de tu plan.`
+    :need==null?`<b>La meta está muy lejos</b> para ${yrs} años con estos supuestos. Prueba una edad de retiro más tarde o una meta menor.`
+    :`<b>Vas en camino.</b> Con tus aportes actuales llegas en el escenario base. En el pesimista (${S.rLo}%) tendrías ${f$(lo[yrs-1].v)}.`}
+
+function rRebal(){const L=A.last,eSum=Math.round(L.holdings.reduce((a,h)=>a+(+h.elect||0),0)*10)/10;
+  if(!eSum){empty('rebStrip','Sin elección','Tu última descarga no trae la columna de elección de aportes.');$('tReb').innerHTML='';charts.cReb&&charts.cReb.destroy();return}
+  const R=A.rows.filter(r=>r.value>50||r.elect>0).map(r=>({...r,diff:r.weight-r.elect,move:(r.elect-r.weight)/100*L.total})).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff));
+  const out=R.filter(r=>Math.abs(r.diff)>S.band),moveTot=out.reduce((a,r)=>a+Math.max(0,r.move),0),top=R[0];
+  $('rebStrip').innerHTML=tiles([['Alertas',`<span class="${out.length?'dn':'up'}">${out.length}</span>`,out.length?`fondos fuera de ±${S.band}%`:'todo dentro del límite'],
+    ['Mayor diferencia',top?(top.diff>=0?'+':'')+top.diff.toFixed(1)+'%':'—',top?esc(lbl(top.t)):''],
+    ['Para cuadrar',f$(moveTot),'a mover hacia los que faltan'],['Elección total',eSum+'%',Math.round(eSum)===100?'suma correcta':'debería sumar 100%']]);
+  chart('cReb',{type:'bar',data:{labels:R.map(r=>lbl(r.t)),datasets:[{label:'Peso − elección',data:R.map(r=>+r.diff.toFixed(1)),
+    backgroundColor:R.map(r=>Math.abs(r.diff)>S.band?(r.diff>0?C.loss:C.flow):C.muted)}]},options:{...hOpts(v=>v+'%'),plugins:{legend:{display:false}}}});
+  $('tReb').innerHTML='<tr><th>Fondo</th><th>Peso</th><th>Elección</th><th>Diferencia</th><th>Acción</th></tr>'+
+    R.map(r=>{const al=Math.abs(r.diff)>S.band;return`<tr><td>${esc(r.t)}<span class="sub">${esc(r.name)}</span></td><td class="n">${r.weight.toFixed(1)}%</td><td class="n">${r.elect}%</td><td class="n ${al?'dn':''}">${(r.diff>=0?'+':'')+r.diff.toFixed(1)}%</td><td class="n">${al?(r.move>0?`<span class="pill">Faltan ${f$(r.move)}</span>`:`<span class="pill">Sobran ${f$(-r.move)}</span>`):'—'}</td></tr>`}).join('')}
+
+function rBench(){const tick=Object.keys(A.fund).sort();if(!S.bench||!A.fund[S.bench])S.bench=A.fund.VINIX?'VINIX':tick[0];
+  $('benchSel').innerHTML=tick.map(t=>`<option value="${esc(t)}"${t===S.bench?' selected':''}>${esc(lbl(t))}</option>`).join('');
+  // rendimiento total del fondo de referencia (las distribuciones de diciembre no cuentan como caída)
+  const Sn=A.Sn,BF=A.fund[S.bench],px=Sn.map(s=>BF&&BF.tri[s.date]!=null&&s.holdings.some(h=>h.t===S.bench&&h.price)?BF.tri[s.date]:null);
+  const k=px.findIndex(p=>p!=null);let j=-1;px.forEach((p,i)=>{if(p!=null)j=i});
+  if(k<0||j<=k){empty('benchStrip','Faltan datos',`Necesito el precio de ${esc(S.bench||'VINIX')} en al menos 2 descargas.`);$('tBench').innerHTML='';charts.cBench&&charts.cBench.destroy();return}
+  const port=[100];for(let i=1;i<Sn.length;i++)port.push(port[i-1]*(1+A.periods[i-1].r/100));
+  const pN=port.map((v,i)=>i<k?null:+(v/port[k]*100).toFixed(2)),bN=px.map((p,i)=>i<k||p==null?null:+(p/px[k]*100).toFixed(2));
+  const rows=[];for(let i=k+1;i<Sn.length;i++)if(px[i]!=null&&px[i-1]!=null){const me=A.periods[i-1].r,b=(px[i]/px[i-1]-1)*100;rows.push({to:Sn[i].date,days:A.periods[i-1].days,me,b,d:me-b})}
+  const meT=port[j]/port[k]*100-100,bT=px[j]/px[k]*100-100,wins=rows.filter(r=>r.d>0).length;
+  $('benchStrip').innerHTML=tiles([['Tú',`<span class="${cls(meT)}">${pct(meT)}</span>`,`${Sn[k].date} a ${Sn[j].date}`],[esc(S.bench),`<span class="${cls(bT)}">${pct(bT)}</span>`,'mismo período'],
+    ['Diferencia',`<span class="${cls(meT-bT)}">${pct(meT-bT)}</span>`,meT>=bT?'le estás ganando':'te está ganando'],['Períodos ganados',`${wins}/${rows.length}`,'tú vs referencia']]);
+  chart('cBench',{type:'line',data:{labels:Sn.map(s=>s.date),datasets:[
+    {label:'Tu cuenta',data:pN,borderColor:C.gold,borderWidth:2.4,pointRadius:3,spanGaps:true},
+    {label:lbl(S.bench),data:bN,borderColor:C.teal,borderWidth:1.8,pointRadius:3,spanGaps:true}]},options:baseOpts(v=>v)});
+  $('tBench').innerHTML='<tr><th>Hasta</th><th>Días</th><th>Tú</th><th>'+esc(S.bench)+'</th><th>Diferencia</th></tr>'+
+    rows.slice().reverse().map(r=>`<tr><td>${r.to}</td><td class="n">${r.days}</td><td class="n ${cls(r.me)}">${pct(r.me)}</td><td class="n ${cls(r.b)}">${pct(r.b)}</td><td class="n ${cls(r.d)}">${pct(r.d)}</td></tr>`).join('')}
+$('benchSel').addEventListener('change',e=>{S.bench=e.target.value;changedAt=new Date().toISOString();lsSave();markDirty();if(A)rBench()});
+
+function rSim(){const n=Math.max(1,Math.round(S.years)),yr=new Date(A.last.date).getFullYear(),X=[0,1,2,3,4,5];
+  const R=X.map(x=>{const s=sim(S.rMid,n,x);return{x,v:s[n-1].v,cum:s[n-1].cum,wk:S.wage*x/100}}),b=R[0];
+  chart('cSim',{type:'bar',data:{labels:X.map(x=>x?`+${x}%`:'Actual'),datasets:[{label:`Balance en ${yr+n} (${S.rMid}%)`,data:R.map(r=>Math.round(r.v)),backgroundColor:X.map(x=>x?C.gold:C.muted)}]},options:baseOpts()});
+  $('tSim').innerHTML='<tr><th>Extra</th><th>Tu % hoy</th><th>Cuesta/semana</th><th>Balance final</th><th>Ganas vs actual</th><th>Por cada $1 extra</th></tr>'+
+    R.map(r=>{const put=r.cum-b.cum;return`<tr><td>${r.x?'+'+r.x+'%':'Actual'}</td><td class="n">${S.pre+S.post+r.x}%</td><td class="n">${r.x?f$2(r.wk):'—'}</td><td class="n"><b>${f$(r.v)}</b></td><td class="n up">${r.x?s$(r.v-b.v):'—'}</td><td class="n">${put>0?'$'+((r.v-b.v)/put).toFixed(2):'—'}</td></tr>`}).join('')}
+
+/* ---------- qué hay adentro: top 10 de cada fondo (cambia cada trimestre; actualizar con su fecha) ---------- */
+// [clave, nombre, % del fondo]. Clave igual = misma empresa en varios fondos (Alphabet A y C juntas).
+const HOLD={
+ VINIX:{asof:'2026-12-18',src:'Webull, cartera de VOO (mismo índice S&P 500)',er:0.035,
+  top:[['AAPL','Apple',8.16],['NVDA','NVIDIA',5.83],['MSFT','Microsoft',5.71],['GOOGL','Alphabet (A y C)',4.93],['AMZN','Amazon',4.01],['AVGO','Broadcom',2.44],['META','Meta',2.21],['TSLA','Tesla',1.84],['LLY','Eli Lilly',1.76]],
+  ayuda:['Ganancias de las grandes tecnológicas y la IA','500 empresas de todos los sectores','Costo casi cero (0.035%)'],
+  afecta:['Unas 10 empresas pesan más de un tercio','Si la IA decepciona, cae junto con JLGMX','Tasas altas castigan las acciones caras']},
+ JLGMX:{asof:'2026-11-30',src:'JPMorgan, página del fondo',er:0.44,
+  top:[['GOOGL','Alphabet (C)',10.1],['NVDA','NVIDIA',8.2],['AAPL','Apple',8.0],['MSFT','Microsoft',5.3],['LLY','Eli Lilly',3.7],['META','Meta',3.3],['AMD','AMD',3.2],['AVGO','Broadcom',2.2],['PM','Philip Morris',2.1],['TSLA','Tesla',2.1]],
+  ayuda:['Rally de IA y chips (NVIDIA, AMD, Broadcom)','Medicinas de obesidad (Eli Lilly)','Gerentes activos pueden salir de perdedores'],
+  afecta:['48% en 10 empresas; 43% tecnología','Repite casi todo el top de VINIX (doble apuesta)','Costo 0.44%; en 2026 quedó muy por debajo del S&P 500']},
+ VEIRX:{asof:'2026-06-30',src:'stockanalysis.com',er:0.17,
+  top:[['AVGO','Broadcom',8.03],['MRK','Merck',2.43],['JNJ','Johnson & Johnson',2.28],['BAC','Bank of America',2.18],['FANG','Diamondback Energy',1.89],['CSCO','Cisco',1.46],['HBAN','Huntington Bancshares',1.34],['DIS','Disney',1.31],['MTB','M&T Bank',1.30],['UL','Unilever',1.27]],
+  ayuda:['Dividendos (~2%) que se reinvierten','Bancos, salud y energía: aguanta mejor si la tecnología cae','Costo bajo (0.17%)'],
+  afecta:['Broadcom pesa 8% y también está en VINIX y JLGMX','Se queda atrás cuando solo sube la tecnología','Tasas altas compiten con los dividendos']},
+ VIMAX:{asof:'2026-12-18',src:'Webull, cartera de VO (misma cartera)',er:0.05,
+  top:[['NET','Cloudflare',1.04],['MPC','Marathon Petroleum',1.01],['PSX','Phillips 66',0.95],['VLO','Valero',0.95],['MSI','Motorola Solutions',0.88],['PWR','Quanta Services',0.87],['HWM','Howmet Aerospace',0.86],['HLT','Hilton',0.81],['RCL','Royal Caribbean',0.79],['CEG','Constellation Energy',0.78]],
+  ayuda:['Empresas medianas con espacio para crecer','Infraestructura eléctrica y energía (Quanta, Constellation)','Costo 0.05%'],
+  afecta:['Más sensibles a la economía que las grandes','Refinerías (MPC, PSX, VLO) dependen del combustible','Tasas altas encarecen su deuda']},
+ VSMAX:{asof:'2026-12-18',src:'Webull, cartera de VB (misma cartera; sin efectivo)',er:0.05,
+  top:[['NTRA','Natera',0.55],['MRNA','Moderna',0.55],['RVMD','Revolution Medicines',0.46],['OKTA','Okta',0.46],['P','Everpure',0.42],['ILMN','Illumina',0.41],['ATO','Atmos Energy',0.37],['TWLO','Twilio',0.36],['EME','EMCOR',0.36]],
+  ayuda:['Muy repartido: ninguna empresa pasa de ~0.6%','Si bajan las tasas, las pequeñas suelen subir más','Costo 0.05%'],
+  afecta:['Más volátil: en caídas baja más','Bastante biotecnología','Crédito caro golpea a las pequeñas']},
+ PMJIX:{asof:'2026-06-30',src:'stockanalysis.com (sin money market)',er:0.49,
+  top:[['SANM','Sanmina',2.73],['BFH','Bread Financial',2.25],['JAZZ','Jazz Pharmaceuticals',2.09],['LSTR','Landstar',1.88],['AMG','Affiliated Managers',1.88],['HCC','Warrior Met Coal',1.85],['VSH','Vishay',1.78],['AYI','Acuity',1.77],['DK','Delek US',1.61]],
+  ayuda:['Compra pequeñas baratas (estilo valor)','Industriales, financieras y energía','Puede ganarle a VSMAX cuando lo barato se pone de moda'],
+  afecta:['Costo 0.49%, alto para pequeñas','Hace casi lo mismo que VSMAX (las dos son pequeñas)','Muy volátil en recesiones']},
+ VTIAX:{asof:'2026-12-18',src:'Webull, cartera de VXUS (misma cartera; sin efectivo)',er:0.09,erA:1,
+  top:[['TSM','Taiwan Semiconductor',4.01],['SAMSUNG','Samsung',1.60],['SKHYNIX','SK hynix',1.29],['ASML','ASML',1.20],['ROCHE','Roche',0.81],['TENCENT','Tencent',0.67],['HSBC','HSBC',0.67],['NOVARTIS','Novartis',0.67]],
+  ayuda:['Miles de empresas fuera de EE.UU.','Chips de Asia y Europa (TSMC, Samsung, ASML)','Un dólar más débil suma ganancia'],
+  afecta:['Un dólar fuerte resta ganancia','Riesgo Taiwán/China y aranceles','Monedas y política extranjera lo hacen más volátil']},
+ TRTIX:{asof:'2026-09-30',src:'stockanalysis.com (sin efectivo)',er:0.67,
+  top:[['RR','Rolls-Royce',2.14],['UCG','UniCredit',1.94],['MUFG','Mitsubishi UFJ',1.93],['TTE','TotalEnergies',1.89],['SAMSUNG','Samsung',1.81],['AZN','AstraZeneca',1.77],['BAWAG','BAWAG',1.67],['UL','Unilever',1.57],['HSBC','HSBC',1.52]],
+  ayuda:['Bancos de Europa y Japón ganan con tasas altas','Empresas baratas que pagan dividendo','Aviación y defensa (Rolls-Royce)'],
+  afecta:['Costo 0.67%: el más caro de tu lista','Se cruza con VTIAX (Samsung, HSBC)','Si el estilo valor pasa de moda o sube el dólar']},
+ VBTLX:{asof:'aprox.',src:'composición típica del índice de bonos de EE.UU.',er:0.04,erA:1,
+  mix:'Bonos del Tesoro de EE.UU. (casi la mitad), hipotecas de agencias y bonos de empresas. Miles de bonos, ninguno grande.',
+  ayuda:['Amortigua cuando las acciones caen','Paga intereses todos los meses','Costo casi cero'],
+  afecta:['Si suben las tasas, el precio baja','Inflación de 3%+ se come el interés']},
+ DOXIX:{asof:'aprox.',src:'Dodge & Cox Income (clase X)',er:0.33,erA:1,
+  mix:'Bonos activos: hipotecas y titulizados, bonos de empresas y del Tesoro. Busca pagar un poco más que el índice.',
+  ayuda:['Gerentes con buen historial en bonos','Paga más interés que VBTLX','Amortigua caídas de acciones'],
+  afecta:['Si suben las tasas, el precio baja','Costo más alto que VBTLX','Bonos de empresas sufren en recesión']}
+};
+const BIG=['AAPL','NVDA','MSFT','GOOGL','AMZN','META','TSLA','AVGO'];
+function rAdentro(){const R=A.rows.filter(r=>r.value>1),tot=A.last.total||1,ex={};
+  R.forEach(r=>{const H=HOLD[r.t];if(!H||!H.top)return;H.top.forEach(([k,n,p])=>{const e=ex[k]||(ex[k]={k,n:n.replace(/ \((A y C|C)\)/,''),usd:0,funds:[]});e.usd+=r.value*p/100;if(!e.funds.includes(r.t))e.funds.push(r.t)})});
+  const all=Object.values(ex).sort((a,b)=>b.usd-a.usd),T=all.slice(0,15),multi=all.filter(e=>e.funds.length>1);
+  const withEr=R.filter(r=>HOLD[r.t]&&HOLD[r.t].er!=null),fee=withEr.reduce((a,r)=>a+r.value*HOLD[r.t].er/100,0),feeBase=withEr.reduce((a,r)=>a+r.value,0);
+  const big=BIG.reduce((a,k)=>a+(ex[k]?ex[k].usd:0),0);
+  if(!T.length){empty('inStrip','Sin datos','Ninguno de tus fondos tiene lista de empresas guardada.');$('tIn').innerHTML='';$('inCards').innerHTML='';charts.cIn&&charts.cIn.destroy();return}
+  $('inStrip').innerHTML=tiles([['Empresa más grande',esc(T[0].n),`${f$(T[0].usd)} · ${(T[0].usd/tot*100).toFixed(1)}% de tu cuenta`],
+    ['En 2+ fondos',String(multi.length),esc(multi.slice(0,4).map(e=>e.n).join(', ')||'ninguna')],
+    ['Gigantes tecnológicas',f$(big),`${(big/tot*100).toFixed(1)}% de tu cuenta (8 más grandes)`],
+    ['Costo de los fondos',f$(fee)+'/año',feeBase?`≈${(fee/feeBase*100).toFixed(2)}% promedio · sin cargos del plan`:'—']]);
+  chart('cIn',{type:'bar',data:{labels:T.map(e=>e.n),datasets:[{label:'Tus $',data:T.map(e=>Math.round(e.usd)),backgroundColor:T.map(e=>e.funds.length>1?C.gold:C.teal)}]},
+    options:{...hOpts(v=>'$'+v),plugins:{legend:{display:false},tooltip:{callbacks:{label:x=>`${f$(x.raw)} · ${T[x.dataIndex].funds.join(' + ')}`}}}}});
+  $('tIn').innerHTML='<tr><th>Empresa</th><th>Tus $</th><th>% cuenta</th><th>Por</th></tr>'+T.map(e=>`<tr><td>${e.funds.length>1?'<span class="gold-dot"></span>':''}${esc(e.n)}</td><td class="n">${f$(e.usd)}</td><td class="n">${(e.usd/tot*100).toFixed(2)}%</td><td>${esc(e.funds.join(' + '))}</td></tr>`).join('');
+  const cards=R.filter(r=>HOLD[r.t]).map(r=>{const H=HOLD[r.t];
+    const body=H.top?`<div class="tw"><table><tr><th>Empresa</th><th>% fondo</th><th>Tus $</th></tr>${H.top.map(([k,n,p])=>`<tr><td>${ex[k]&&ex[k].funds.length>1?'<span class="gold-dot"></span>':''}${esc(n)}</td><td class="n">${p.toFixed(2)}%</td><td class="n">${f$(r.value*p/100)}</td></tr>`).join('')}</table></div>`:`<p class="note" style="margin:0">${esc(H.mix)}</p>`;
+    return`<article class="fcard"><h3>${esc(lbl(r.t))}<span>${f$(r.value)} · ${r.weight.toFixed(1)}%</span></h3><div class="meta">Datos al ${esc(H.asof)} · ${esc(H.src)} · costo ${H.er}%${H.erA?' aprox.':''} al año = ${f$2(r.value*H.er/100)}</div>${body}
+      <div class="boxes"><div class="box ayuda"><b>Lo ayuda</b><ul>${H.ayuda.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><div class="box afecta"><b>Lo afecta</b><ul>${H.afecta.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div></article>`}).join('');
+  $('inCards').innerHTML=cards;
+  const miss=R.filter(r=>!HOLD[r.t]);
+  $('inNote').textContent=(miss.length?`Sin lista de empresas: ${miss.map(r=>`${r.t} (${f$(r.value)})`).join(', ')}. `:'')+'Las listas son el top 10 publicado en la fecha indicada (los índices Vanguard se leen de su ETF gemelo, que tiene la misma cartera). Esto es informativo, no consejo financiero.'}
+
+/* ---------- ¿voy en ruta?: real vs plan desde una descarga ---------- */
+function rRuta(){const Sn=A.Sn,sel=$('rutaSel');
+  if(Sn.length<2){empty('rutaStrip','Faltan datos','Necesito al menos 2 descargas.');$('tRuta').innerHTML='';$('rutaNote').textContent='';sel.innerHTML='';charts.cRuta&&charts.cRuta.destroy();return}
+  let k=S.rutaStart?Sn.findIndex(s=>s.date===S.rutaStart):-1;
+  if(k<0){let ls=-1;A.periods.forEach((p,i)=>{if(p.swap)ls=i+1});k=ls>0&&ls<Sn.length-1?ls:0}
+  if(k>=Sn.length-1)k=0;
+  sel.innerHTML=Sn.slice(0,-1).map((s,i)=>`<option value="${i}"${i===k?' selected':''}>${esc(s.date)} · ${f$(s.total)}</option>`).join('');
+  const s0=Sn[k],d0=new Date(s0.date),perYr=S.wage*52*(S.pre+S.post+S.match)/100,yrs=d=>Math.max(0,(new Date(d)-d0)/864e5/365.25);
+  const plan=(d,r)=>{const t=yrs(d),g=Math.pow(1+r/100,t),lr=Math.log(1+r/100);return s0.total*g+(lr?perYr*(g-1)/lr:perYr*t)};
+  let cum=0;const rows=Sn.slice(k).map((s,i)=>{if(i>0)cum+=A.periods[k+i-1].flow;return{date:s.date,real:s.total,lo:plan(s.date,S.rLo),mid:plan(s.date,S.rMid),hi:plan(s.date,S.rHi),flow:cum,pflow:perYr*yrs(s.date)}});
+  const L=rows[rows.length-1],gap=L.real-L.mid,t=yrs(L.date);let tw=1;for(let i=k;i<A.periods.length;i++)tw*=1+A.periods[i].r/100;
+  const myR=(tw-1)*100,planR=(Math.pow(1+S.rMid/100,t)-1)*100;
+  $('rutaStrip').innerHTML=tiles([['Real hoy',f$(L.real),`al ${L.date}`],['Plan base hoy',f$(L.mid),`${S.rMid}% al año desde ${s0.date}`],
+    ['Diferencia',`<span class="${cls(gap)}">${s$(gap)}</span>`,`${pct(gap/L.mid*100)} · plan entre ${f$(L.lo)} y ${f$(L.hi)}`],
+    ['Tus aportes',s$(L.flow),`el plan esperaba ${f$(L.pflow)}`]]);
+  chart('cRuta',{type:'line',data:{labels:rows.map(r=>r.date),datasets:[
+    {label:'Real',data:rows.map(r=>+r.real.toFixed(2)),borderColor:C.gold,backgroundColor:C.gold,borderWidth:2.6,pointRadius:3},
+    {label:`Plan ${S.rMid}%`,data:rows.map(r=>Math.round(r.mid)),borderColor:C.ink,borderDash:[5,4],borderWidth:1.6,pointRadius:0},
+    {label:`Plan ${S.rHi}%`,data:rows.map(r=>Math.round(r.hi)),borderColor:C.gain,borderWidth:1.2,pointRadius:0},
+    {label:`Plan ${S.rLo}%`,data:rows.map(r=>Math.round(r.lo)),borderColor:C.loss,borderWidth:1.2,pointRadius:0}]},options:baseOpts()});
+  $('rutaNote').innerHTML=`<b>${gap>=0?'Vas por encima del plan':'Vas por debajo del plan'}</b> por ${f$(Math.abs(gap))}. El mercado, sin contar aportes, dio ${pct(myR)} en ${Math.round(t*365.25)} días (el plan esperaba ${pct(planR)}). Tus aportes: ${s$(L.flow)} vs ${f$(L.pflow)} planeados${Math.abs(L.flow-L.pflow)>Math.max(50,.15*L.pflow)?' — revisa sueldo, % y match en Proyección':''}.`;
+  $('tRuta').innerHTML='<tr><th>Fecha</th><th>Real</th><th>Plan base</th><th>Diferencia</th><th>Aportes</th></tr>'+rows.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td class="n">${f$(r.real)}</td><td class="n">${f$(r.mid)}</td><td class="n ${cls(r.real-r.mid)}">${s$(r.real-r.mid)}</td><td class="n">${s$(r.flow)}</td></tr>`).join('')}
+$('rutaSel').addEventListener('change',e=>{const s=A&&A.Sn[+e.target.value];if(!s)return;S.rutaStart=s.date;changedAt=new Date().toISOString();lsSave();markDirty();rRuta()});
+
+try{const t=localStorage.getItem('spartan401k.tab');if(t&&document.querySelector(`.tab[data-tab="${t}"]`))document.querySelector(`.tab[data-tab="${t}"]`).click()}catch(e){}
+markDirty();renderAll();
+</script>
+</body>
+</html>
