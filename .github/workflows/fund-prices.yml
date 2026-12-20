@@ -1,1 +1,68 @@
-
+name: Fund prices (Yahoo)
+# Every weeknight after mutual-fund prices (NAV) post, saves 5 years of daily prices
+# for the 401(k) funds to data/funds.js, which Spartan Charts reads.
+on:
+  schedule:
+    - cron: '37 1 * * 2-6'   # 9:37 pm Puerto Rico, Monday to Friday
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install yfinance
+      - name: Download fund prices from Yahoo Finance
+        shell: python
+        run: |
+          import json, os, math, datetime
+          import yfinance as yf
+          FUNDS = {
+            "VINIX": "Vanguard Inst'l Index I",
+            "JLGMX": "Jpmorgan Lrg Cap Growth R6",
+            "VEIRX": "Vanguard Equity Income Admiral",
+            "VIMAX": "Vanguard MS Mid-Cap Index Adm",
+            "VSMAX": "Vanguard MS Sm-Cap Index Adm",
+            "VTIAX": "Vanguard Ttl Int'l Stk Ind Adm",
+            "DOXIX": "Dodge & Cox Income X",
+            "VBTLX": "Vanguard Ttl Bd Mkt Indx Adm",
+            "PMJIX": "PIMCO RAE US S Fund Inst'l",
+            "TRTIX": "T. Rowe Price Int'l Val Equity",
+          }
+          out = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                 "source": "Yahoo Finance", "note": "a = price adjusted for distributions (for charts); nav = last price as BPAS shows it",
+                 "funds": {}}
+          for t, name in FUNDS.items():
+              try:
+                  h = yf.Ticker(t).history(period="5y", interval="1d", auto_adjust=False, actions=False)
+              except Exception as e:
+                  print(t, "failed:", e); continue
+              ts, a = [], []
+              for d, row in h.iterrows():
+                  v = row.get("Adj Close", row.get("Close"))
+                  if v is None or (isinstance(v, float) and math.isnan(v)): continue
+                  ts.append(int(datetime.datetime(d.year, d.month, d.day, tzinfo=datetime.timezone.utc).timestamp()))
+                  a.append(round(float(v), 4))
+              if len(ts) < 20:
+                  print(t, "no data"); continue
+              nav = float(h["Close"].dropna().iloc[-1])
+              out["funds"][t] = {"name": name, "t": ts, "a": a, "nav": round(nav, 4), "navDate": h["Close"].dropna().index[-1].strftime("%Y-%m-%d")}
+              print(t, len(ts), "days, last", out["funds"][t]["navDate"], nav)
+          if not out["funds"]:
+              raise SystemExit("Yahoo returned nothing; keeping the old file")
+          os.makedirs("data", exist_ok=True)
+          s = json.dumps(out, separators=(",", ":"))
+          open("data/funds.json", "w").write(s)
+          open("data/funds.js", "w").write("window.SPARTAN_FUNDS=" + s + ";")
+      - name: Save
+        run: |
+          git config user.name "spartan-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/funds.js data/funds.json
+          git diff --cached --quiet || (git commit -m "Fund prices $(date -u +%F)" && git push)
+      - name: Refresh the CDN copy the app reads
+        run: curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/data/funds.js" || true
